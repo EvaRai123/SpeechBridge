@@ -21,7 +21,10 @@ public class PracticeBaselineTest {
 
         assertTrue(PracticeBaselineSummary.fromSessions(
                 PracticeExerciseType.SUSTAINED_VOWEL, CONFIGURATION, sessions, 100L).isEmpty());
-        assertTrue(PracticeBaselineSummary.notEnoughData(2).contains("Not enough data"));
+        assertEquals("Personal baseline: There's not enough data to figure out your personal baseline. Please complete 1 more attempt. (2 of 3). Measurement: microphone level (RMS dBFS).",
+                PracticeBaselineSummary.notEnoughData(2));
+        assertEquals("Personal baseline: There's not enough data to figure out your personal baseline. Please complete 3 more attempts. (0 of 3). Measurement: microphone level (RMS dBFS).",
+                PracticeBaselineSummary.notEnoughData(0));
     }
 
     @Test
@@ -53,7 +56,7 @@ public class PracticeBaselineTest {
 
         assertTrue(summary.describe(session("later", 13.0, CONFIGURATION).microphoneMeasurement)
                 .contains("Measurement: microphone level (RMS dBFS)"));
-        assertEquals("Personal baseline: Not enough data (2 of 3). Measurement: microphone level (RMS dBFS).",
+        assertEquals("Personal baseline: There's not enough data to figure out your personal baseline. Please complete 1 more attempt. (2 of 3). Measurement: microphone level (RMS dBFS).",
                 PracticeBaselineSummary.notEnoughData(2));
     }
 

@@ -66,7 +66,10 @@ public final class PracticeBaselineSummary {
     }
 
     public static String notEnoughData(int count) {
-        return "Personal baseline: Not enough data (" + count + " of " + MINIMUM_GOOD_ATTEMPTS
+        int remainingAttempts = MINIMUM_GOOD_ATTEMPTS - count;
+        String attemptWord = remainingAttempts == 1 ? "attempt" : "attempts";
+        return "Personal baseline: There's not enough data to figure out your personal baseline. Please complete "
+                + remainingAttempts + " more " + attemptWord + ". (" + count + " of " + MINIMUM_GOOD_ATTEMPTS
                 + "). Measurement: microphone level (RMS dBFS).";
     }
 
