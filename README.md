@@ -1,173 +1,272 @@
 # SpeechBridge
 
-Experimental wearable-assisted speech-practice and measurement platform for Android.
 
 [![Android](https://img.shields.io/badge/Android-26%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
 [![Java](https://img.shields.io/badge/Java-11-ED8B00?logo=openjdk&logoColor=white)](https://www.oracle.com/java/technologies/javase/jdk11-archive-downloads.html)
 [![Status](https://img.shields.io/badge/status-engineering%20prototype-orange)](#project-status)
 
-SpeechBridge is a student engineering project exploring how structured speech practice could be paired with several kinds of feedback. Dysarthria can affect how clearly a person speaks, including after a stroke. The app is designed to make practice easier to follow while recording carefully described, quality-aware measurements when a supported input is available.
 
-This is an experimental platform. It does not diagnose, treat or cure dysarthria, and it is not a replacement for a speech-language pathologist.
+**SpeechBridge** is a multimodal speech-practice and biofeedback project exploring how technology could make phonation practice more personalised for people with post-stroke dysarthria.
 
-## Why I built it
+The idea is simple: speech practice shouldn't be one-size-fits-all. A person's starting point, progress and difficulties are individual. SpeechBridge explores how a combination of speech analysis, personal baselines and wearable sensing could help make practice more measurable and responsive.
 
-Speech is a complex physical process. A microphone captures the sound that reaches the phone, but it cannot tell the whole story of how that sound was produced. A neck-mounted accelerometer could describe mechanical vibration, surface EMG could describe electrical activity under electrodes, and a front camera could describe visible lip and jaw movement. Each channel is incomplete on its own, and each can be affected by placement, noise and the person using it.
+This project brings together an Android application, speech-processing software and a planned wearable sensing system built around an ESP32-S3.
 
-The research question behind SpeechBridge is:
+> **The goal isn't to replace speech-language professionals. It's to explore better tools for practising, measuring and understanding progress.**
 
-> Can synchronized audio, neck-vibration, surface-EMG and visual mouth-movement measurements provide more informative feedback during structured speech practice than individual measurement channels alone?
+---
 
-The Android application is therefore built around two related goals: give a person a clear, respectful practice flow today, and keep the measurement contracts explicit enough for later hardware and research work.
+## Why I started building it
 
-## How SpeechBridge works
+Speech is something most of us rarely think about until it becomes difficult.
 
-| Channel | What it can describe | Current status |
-| --- | --- | --- |
-| Microphone | Speech audio and supported voice features such as relative level, duration and signal quality | Implemented for local practice and microphone-only research condition |
-| Neck accelerometer | Mechanical vibration near the neck | Protocol and processing foundations exist; external wearable hardware is not connected in this build |
-| Surface EMG | Electrical activity measured beneath skin electrodes | Data contracts and processing foundations exist; no biopotential front end is connected |
-| Front camera | Visible lip and jaw movement proxies | Optional CameraX/ML Kit path with contour-derived proxies; it cannot see tongue placement or internal mouth structures |
+For someone living with dysarthria after a stroke, even everyday communication can require considerable effort. Practice is important, but measuring small changes in performance isn't always straightforward.
 
-The Android phone hosts the lesson catalogue, practice screens, microphone capture, camera analysis, storage, comparisons and CSV export. A future ESP32-S3 wearable is intended to acquire neck and EMG signals and send timestamped packets over Bluetooth Low Energy. The current `firmware/` directory contains a portable C++17 protocol core and a packet-codec test target; it is not evidence that a physical board has been assembled or validated.
+I wanted to explore a technical question:
 
-```text
-                 +--------------------------+
-                 | Android app               |
-                 | lessons, practice,       |
-                 | camera, audio, history    |
-                 +------------+-------------+
-                              |
-                 +------------+-------------+
-                 | measurement contracts    |
-                 | quality, timing, baseline |
-                 +------+--------------------+
-                        | BLE protocol foundation
-                        v
-                 +--------------------------+
-                 | Future wearable          |
-                 | ESP32-S3 + accelerometer |
-                 | + sEMG front end         |
-                 +--------------------------+
+**Could a system combine information from different sensors to give a person more individualised feedback during speech practice?**
+
+That question became SpeechBridge.
+
+It has grown from an Android speech-practice application into a larger engineering project involving audio processing, signal analysis, wearable communication, calibration and research data management.
+
+---
+
+## What SpeechBridge does
+
+The Android application is the starting point of the project. It brings learning, practice and progress tracking into one place.
+
+### 1. Structured learning
+
+SpeechBridge includes a curriculum organised into **9 learning areas and 60 lessons**.
+
+The lessons are designed to guide users through structured practice rather than leaving them with an unorganised collection of exercises.
+
+### 2. Speech practice
+
+The application supports microphone-based practice and speech transcription using **Vosk**, an offline speech-recognition engine.
+
+The audio-processing pipeline also extracts measurements such as:
+
+- RMS audio level
+- Peak amplitude
+- Estimated noise level and signal-to-noise ratio
+- Fundamental frequency estimates
+- Voice activity estimates
+
+These measurements are intended to help study aspects of a practice recording. They are not a clinical assessment of speech intelligibility or recovery.
+
+### 3. Personal progress
+
+SpeechBridge includes learning progress and practice-history features. It also has a foundation for storing individual measurement baselines.
+
+The intention is to compare a person's practice against their own previous performance, rather than treating a single fixed value as the ideal for everyone.
+
+### 4. Camera-based measurements
+
+The project includes a camera-processing component using face detection and facial contour information.
+
+It explores geometric measurements around visible facial and mouth contours. These are **visual proxies**, not direct measurements of tongue movement, vocal-fold movement or pronunciation accuracy.
+
+### 5. Research workspace
+
+The Research Workspace is intended to support more systematic experimentation.
+
+The underlying software includes measurement records, research-session storage and data-export functionality. A key part of the ongoing work is improving how session data is preserved and exported so that experiments can be reproduced and examined later.
+
+---
+
+## The engineering behind it
+
+SpeechBridge is not just an interface around a microphone. A large part of the work is in the processing pipeline and the way different sources of information are handled.
+
+| Component | Purpose |
+|---|---|
+| Android application | Learning, practice, progress and research interface |
+| Vosk | Offline speech transcription |
+| Audio processing | Extracts acoustic measurements from recorded PCM audio |
+| Camera processing | Extracts visible facial and mouth-contour geometry |
+| Accelerometer processing | Analyses mechanical vibration measurements |
+| sEMG processing | Provides a software foundation for analysing surface electromyography signals |
+| BLE communication | Provides the foundation for receiving wearable sensor packets |
+| ESP32-S3 | Planned wearable sensor acquisition and timestamping platform |
+
+### Audio processing
+
+The application captures mono PCM audio at 16 kHz.
+
+The processing pipeline works with the captured samples to estimate acoustic features, including energy, noise, signal-to-noise ratio and fundamental frequency.
+
+Recording integrity matters just as much as the measurements themselves. A recording that was interrupted or captured incorrectly should not be treated as a valid practice result.
+
+That is why the project includes work on recording outcomes, session isolation, calibration and quality checks.
+
+### Wearable sensing
+
+The planned wearable system explores two additional measurement channels:
+
+- **Neck-mounted accelerometer:** measures mechanical vibration transmitted through the skin. This is a vibration proxy, not a direct measurement of vocal-fold movement.
+- **Surface EMG:** explores muscle-activity measurements using an appropriate biopotential analogue front end.
+
+An ESP32-S3 is planned to acquire and timestamp sensor data before communicating with the Android application.
+
+The software contains processing and communication foundations for these channels, but the physical wearable system has not yet been fully built and validated.
+
+---
+
+## How the system fits together
+
+The project is being developed as two connected parts.
+
+**The Android application** handles the user experience, audio capture, processing, storage and research interface.
+
+**The planned wearable system** handles additional sensor acquisition and communication.
+
+The longer-term aim is to bring these sources together using timestamp alignment, signal-quality checks and a transparent rule-based system.
+
+Rather than relying on an unexplained AI-generated score, the adaptive exercise-selection approach is designed around explicit rules and measurable conditions.
+
+<pre>
+             ANDROID APPLICATION
+        ┌──────────────────────────┐
+        │ Learning and Practice    │
+        │ Audio Capture            │
+        │ Speech Processing        │
+        │ Camera Measurements      │
+        │ Progress and Research    │
+        └────────────┬─────────────┘
+                     │
+                BLE communication
+                     │
+        ┌────────────▼─────────────┐
+        │       ESP32-S3           │
+        │ Sensor Acquisition       │
+        │ Timestamping             │
+        └────────────┬─────────────┘
+                     │
+           Planned wearable sensors
+        ┌────────────┴─────────────┐
+        │ Accelerometer            │
+        │ Surface EMG              │
+        └──────────────────────────┘
+</pre>
+
+*This diagram represents the intended architecture. The wearable hardware integration is still under development.*
+
+---
+
+## What makes this project interesting to me
+
+There are several engineering problems I want to solve beyond simply recording speech.
+
+- **Individual calibration:** Measurements should be interpreted in the context of an individual's own baseline.
+- **Recording reliability:** Poor-quality or interrupted recordings should be identified rather than silently accepted.
+- **Multimodal data:** Different sensors measure different physical phenomena, so their measurements need to be aligned and interpreted carefully.
+- **Transparent adaptation:** Exercise selection should be explainable through explicit rules, not a black-box prediction.
+- **Reproducible research:** Measurements and sessions need to be stored with enough context to make later analysis meaningful.
+
+These are ongoing engineering challenges, not problems I consider solved.
+
+---
+
+## Current development status
+
+SpeechBridge is being developed in stages. I am prioritising a reliable software foundation before investing in and integrating the physical wearable hardware.
+
+| Area | Current status |
+|---|---|
+| Android learning and practice application | Implemented |
+| Offline speech transcription | Integrated |
+| Audio measurement pipeline | Implemented; further validation ongoing |
+| Personal measurement baselines | Software foundation implemented |
+| Camera-based facial geometry | Software component implemented; device validation needed |
+| Accelerometer signal processing | Software foundation implemented |
+| sEMG signal processing | Software foundation implemented |
+| BLE communication | Software foundation implemented; physical integration pending |
+| ESP32-S3 wearable | Planned |
+| Multimodal experimental validation | Future work |
+
+**Important:** Software implementation, automated testing and real-world validation are different stages. Passing a software test does not establish that a sensor works accurately on a person or that the system has clinical effectiveness.
+
+---
+
+## Technology
+
+- **Android:** Java
+- **Speech recognition:** Vosk
+- **Camera processing:** CameraX and ML Kit
+- **Data storage:** SQLite and SharedPreferences, depending on the feature
+- **Wearable communication:** Bluetooth Low Energy
+- **Microcontroller:** ESP32-S3 (planned hardware)
+- **Signal processing:** Java and portable C++17 components
+- **Testing:** JUnit and Gradle
+
+---
+
+## Screenshots
+
+The following sections are intended for screenshots from the actual application.
+
+| Screen | Screenshot |
+|---|---|
+| Home screen | `![SpeechBridge home screen](docs/images/home.png)` |
+| Learning areas | `![SpeechBridge learning areas](docs/images/learning-areas.png)` |
+| Practice screen | `![SpeechBridge practice screen](docs/images/practice.png)` |
+| Progress dashboard | `![SpeechBridge progress](docs/images/progress.png)` |
+| Research Workspace | `![SpeechBridge Research Workspace](docs/images/research-workspace.png)` |
+| Camera measurement screen | `![SpeechBridge camera measurements](docs/images/camera.png)` |
+
+*Replace these paths with screenshots committed to the repository. Remove any section for a screen that is not available in the current build.*
+
+---
+
+## Running the application
+
+The Android application can be opened and built using Android Studio.
+
+### Requirements
+
+- Android Studio
+- JDK 21 for the development environment
+- Android SDK 35
+- Gradle wrapper included in the repository
+
+### Build
+
+Clone the repository:
+
+```bash
+git clone https://github.com/EvaRai123/SpeechBridge.git
 ```
 
-## Main features
+Open the project in Android Studio, allow Gradle to sync, and run the `app` configuration on a compatible Android device or emulator.
 
-### Guided learning and practice
+The exact repository URL and build requirements should be checked against the current repository before publishing this README.
 
-The curriculum contains nine areas and 60 structured lessons covering breathing, voice, pitch and expression, loudness, clear sounds, syllables and words, pacing, connected speech, and mouth movement and articulation. Lessons contain short objectives, plain-language instructions, prompts, optional measurements, and a participation policy that does not turn an unavailable sensor into a false score.
+---
 
-The app also includes a short educational section about dysarthria, a glossary, frequently asked questions, safety information, references, sensor explanations and an explanation of the SpeechBridge architecture. These screens are intended to explain the prototype without presenting medical information as a diagnosis.
+## What's next?
 
-The guided microphone exercises capture PCM audio locally while the user practices. The app reports whether a usable recording was obtained and shows details such as duration, relative level and signal quality. It does not claim that a phone microphone reading is an absolute room loudness measurement.
+The next stage is about making the existing software more dependable and preparing it for meaningful experiments.
 
-The navigation is intentionally organized around a small next step: learn what an exercise means, choose a lesson, practice, and then review what the app could actually observe. A user can continue without the optional wearable, while the research screens make unavailable channels visible instead of presenting a misleading combined result. This is especially important for a prototype that may be used on phones with different microphones, cameras, Android versions and Bluetooth capabilities. The app also keeps educational content separate from measurement output so that a simple practice prompt is not confused with a medical conclusion.
+Some of the work ahead includes:
 
-### Measurement-aware history
+- Improving recording-integrity checks and calibration.
+- Completing research-session persistence and data export.
+- Connecting wearable measurements to the normal practice pipeline.
+- Building a deterministic simulated wearable source for software testing.
+- Improving visualisation and comparison of measurements across sessions.
+- Validating the measurement pipeline with real recordings and, later, physical sensors.
+- Preparing a reproducible research dossier before hardware experimentation.
 
-Practice attempts retain source status and measurement quality rather than silently filling missing channels with zeros. Personal baselines and confidence-aware comparisons are represented in the application model. Review and progress screens show what was recorded, what was unavailable, and when a comparison should be treated cautiously.
+---
 
-The Research Lab provides microphone-only condition A recordings, a framework for additional ablation conditions, channel availability summaries, session history and CSV export. Accelerometer and sEMG conditions remain blocked until the corresponding hardware is actually connected and initialized. This distinction is deliberate: an interface or protocol foundation is not the same as a validated sensor measurement.
+## A note on scope
 
-### Camera-based visible movement proxies
+SpeechBridge is an independent engineering and research project. It is a prototype, not a medically validated device, diagnostic tool or replacement for professional speech-language therapy.
 
-The optional camera path uses CameraX and ML Kit face detection to derive visible geometry proxies around the mouth. These values can support timing and movement exploration, but they are not measurements of tongue position, vocal-fold movement or clinical articulation accuracy. The lesson illustrations are prompts for the exercise, not anatomical scans or instrument readings.
+Any future research involving people would require appropriate professional guidance, consent, privacy safeguards and any necessary institutional approvals.
 
-## Technical architecture
+---
 
-The Android app is a Java application using AndroidX, Material Components, ConstraintLayout, CameraX and ML Kit. The main pieces are organized by responsibility:
-
-```text
-app/src/main/java/com/example/speechpractice/
-├── *Activity.java                 UI screens and navigation
-├── LessonCatalog.java             nine areas and 60 lesson definitions
-├── LessonActivity.java             guided lesson flow
-├── PcmPracticePipeline.java        microphone capture and PCM processing
-├── AudioMeasurementEngine.java     audio summaries and quality checks
-├── CameraMeasurement*.java         camera buffering and gating
-├── CameraMouthGeometry.java        visible geometry calculations
-├── Wearable*.java                  BLE, packets, sequence and status models
-├── *Baseline*.java                 personal baseline persistence/comparison
-├── *Measurement*.java              source contracts and quality status
-├── *Research*.java                 sessions, ablation and export
-└── VisualContent.java              lesson illustration mapping
-```
-
-The app uses small data classes and explicit enums for measurement type, source, status and quality. That makes it possible to distinguish “not available”, “not required”, “invalid”, “synthetic”, and “measured” instead of collapsing them into one number. `CourseProgressStore` and the review stores persist progress and summaries locally. Raw audio and video are not automatically treated as research data by the dashboard.
-
-The BLE layer defines packet encoding/decoding, device status, sequence tracking and clock synchronization hooks. It reports packet gaps and session changes instead of zero-filling missing samples. `DeviceClockSynchronizer` provides a mapping estimate between device and Android clocks, but its accuracy has not been experimentally established.
-
-The firmware core is intentionally separate from Android. `firmware/CMakeLists.txt` builds a C++17 library from the packet, clock, BLE and application-core sources, then builds a packet-codec test executable. Board-specific pin assignments, sensor drivers, power design and production firmware integration are still future work.
-
-The architecture favors inspectable intermediate values over a single opaque score. For example, an attempt can retain the source status, timing information, quality label and summary values that contributed to a comparison. This makes a later review more useful: an engineer can ask whether a result came from a real input, whether a packet gap occurred, and whether the comparison had enough confidence. It also gives the project a safer foundation for future experiments because missing data remains missing data.
-
-## Research and validation
-
-The project is structured for a future multimodal ablation study. A possible study would compare microphone-only practice with combinations such as microphone plus camera, microphone plus neck vibration, microphone plus sEMG, and all available channels. Each condition would need synchronized timestamps, documented hardware placement, repeated trials, signal-quality checks and participant-specific baselines.
-
-What is currently testable in software includes lesson count and mapping, camera geometry and gating, audio processing, measurement contracts, session persistence, recommendation logic, CSV export, signal comparison and wearable packet handling. These are unit or integration-level checks. Synthetic samples and protocol tests can show that code behaves consistently for supplied inputs; they cannot establish clinical usefulness.
-
-Hardware repeatability, sensor placement, BLE performance under real conditions, timing accuracy, human-subject data collection and clinical effectiveness have not been established. Any future human-subject study would require professional supervision, informed consent, privacy safeguards and applicable ethics approval.
-
-## Installation and running
-
-### Android application
-
-Prerequisites:
-
-- Android Studio with an Android SDK that includes API 35.
-- JDK 11 or a compatible Android Studio-managed JDK.
-- A device or emulator running Android 8.0/API 26 or newer for the minimum supported version.
-
-Open the repository in Android Studio and let Gradle sync. From the repository root, the configured wrapper commands are:
-
-```powershell
-.\gradlew.bat testDebugUnitTest
-.\gradlew.bat assembleDebug
-```
-
-To run both checks as a release gate:
-
-```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug --rerun-tasks
-```
-
-Microphone and camera features require runtime permissions. BLE behavior also depends on Android version, device support and the availability of a compatible external device. A successful Android build does not imply that an ESP32-S3 board is connected.
-
-### Firmware core
-
-The firmware directory is a standalone CMake project and requires a C++17 compiler and CMake 3.16 or newer:
-
-```powershell
-cmake -S firmware -B firmware/build
-cmake --build firmware/build
-ctest --test-dir firmware/build --output-on-failure
-```
-
-These commands exercise the portable core and packet-codec test. They do not flash a board. An ESP32-S3 SDK/toolchain, board configuration and sensor hardware are still required for a device build.
-
-## Limitations and safety
-
-SpeechBridge is an engineering research prototype. It is not a diagnostic tool and does not replace speech-language therapy or other qualified clinical care. Stop an exercise if it causes discomfort, fatigue, pain or strain, and seek appropriate professional advice for health concerns.
-
-The camera sees only visible movement. It cannot see tongue placement inside the mouth. Neck vibration is not a direct measurement of vocal-fold movement. Surface EMG does not directly measure intrinsic vocal-fold activity. Microphone features are affected by the phone, environment, distance and input route. All wearable measurements depend on hardware quality, electrode placement, calibration, configuration and synchronization.
-
-The current repository includes software foundations and synthetic or local tests, not physical wearable validation, clinical validation or evidence of improved speech outcomes. Research exports may contain sensitive information if a user chooses to create them; they should be handled as private data and shared only with appropriate safeguards.
-
-## Roadmap
-
-1. Select and assemble the accelerometer, EMG front end and safe wearable enclosure.
-2. Implement ESP32-S3 sensor acquisition and board-specific BLE integration.
-3. Connect the Android BLE path to real accelerometer and sEMG samples.
-4. Validate timestamps, clock mapping, packet loss handling and synchronization.
-5. Measure signal repeatability across placement and session changes.
-6. Run a supervised multimodal ablation study with appropriate approvals.
-7. Complete external technical review and research documentation.
-
-## Project status
-
-The current state is an active engineering prototype. The Android learning flow, microphone practice path, local history models, camera proxy path, measurement contracts, research screens, export path and wearable protocol foundations are present in source. Full hardware integration and experimental validation remain future work.
-
-Key technologies include Java 11, AndroidX, Material Components, CameraX, ML Kit Face Detection, Vosk integration hooks, JUnit, CMake and C++17. The exact dependency versions are maintained in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) and [`app/build.gradle.kts`](app/build.gradle.kts).
-
-The project is intended for learning, engineering review and future research planning. It should not be presented as clinically validated software or as a medical product.
+**Built as an exploration of how software, signal processing and wearable technology could make personalised speech practice more measurable.**
