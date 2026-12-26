@@ -26,6 +26,15 @@ public class CameraMeasurementBufferTest {
         assertFalse(buffer.hasMeasurements());
     }
 
+
+
+
+
+
+
+
+
+
     @Test
     public void aNewerRecordForTheSameTypeReplacesTheBufferedObservation() {
         CameraMeasurementBuffer buffer = new CameraMeasurementBuffer();

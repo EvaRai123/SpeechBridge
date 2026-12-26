@@ -39,11 +39,14 @@ public class PracticeActivity extends AppCompatActivity {
     private TextView promptCount;
     private TextView instruction;
     private TextView state;
+    private TextView liveInputIndicator;
+    private TextView liveTranscription;
     private ImageView illustration;
     private EditText response;
     private Button speakButton;
     private Button stopButton;
     private Button nextButton;
+    private final LiveRecordingFeedback liveFeedback = new LiveRecordingFeedback();
 
     private final ActivityResultLauncher<String> permissionLauncher = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
@@ -57,6 +60,8 @@ public class PracticeActivity extends AppCompatActivity {
         promptCount = findViewById(R.id.prompt_count);
         instruction = findViewById(R.id.prompt_instruction);
         state = findViewById(R.id.recognition_state);
+        liveInputIndicator = findViewById(R.id.live_input_indicator);
+        liveTranscription = findViewById(R.id.live_transcription);
         illustration = findViewById(R.id.prompt_illustration);
         response = findViewById(R.id.response_input);
         speakButton = findViewById(R.id.speak_button);
@@ -93,6 +98,8 @@ public class PracticeActivity extends AppCompatActivity {
         illustration.setContentDescription(getString(R.string.picture_description, prompt.word));
         response.setText("");
         editedByUser = false;
+        liveFeedback.start(modelReady);
+        renderLiveFeedback();
         nextButton.setVisibility(promptIndex == prompts.size() - 1 ? View.GONE : View.VISIBLE);
         setState(modelReady ? "Ready. Stay quiet briefly, then speak at the usual phone distance." : "Set up offline transcription to begin.");
     }
@@ -123,19 +130,30 @@ public class PracticeActivity extends AppCompatActivity {
             @Override public void onReady() {
                 if (token != pipelineToken || isFinishing()) return;
                 modelReady = true;
+                liveFeedback.start(true);
+                renderLiveFeedback();
                 speakButton.setEnabled(true);
                 setState("Ready. Stay quiet briefly, then speak at the usual phone distance.");
             }
             @Override public void onStarted() { if (token == pipelineToken) { speakButton.setEnabled(false); stopButton.setEnabled(true); setState("Listening and measuring… stay quiet briefly, then speak."); } }
             @Override public void onInputLevel(double dbfs, boolean speechLikely) {
                 if (token == pipelineToken && pipeline != null && pipeline.isRunning()) {
+                    liveFeedback.onInputLevel(true, speechLikely);
+                    renderLiveFeedback();
                     setState(String.format(java.util.Locale.US, "Input level %.1f dBFS — %s", dbfs, speechLikely ? "speech activity likely" : "calibrating / quiet"));
                 }
             }
-            @Override public void onPartialTranscript(String transcript) { if (token == pipelineToken && !editedByUser) response.setText(transcript); }
+            @Override public void onPartialTranscript(String transcript) {
+                if (token == pipelineToken) {
+                    liveFeedback.onPartial(transcript);
+                    renderLiveFeedback();
+                }
+            }
             @Override public void onFinalTranscript(String transcript) {
                 if (token != pipelineToken || currentAttempt == null) return;
                 currentAttempt.machineTranscript = transcript;
+                liveFeedback.onFinal(transcript);
+                renderLiveFeedback();
                 if (!editedByUser) { currentAttempt.transcript = transcript; response.setText(transcript); }
                 currentAttempt.partialOnly = false;
             }
@@ -194,6 +212,8 @@ public class PracticeActivity extends AppCompatActivity {
 
     private void handlePipelineError(long token, String message, Throwable cause) {
         if (token != pipelineToken) return;
+        liveFeedback.onRecognitionFailure(message);
+        renderLiveFeedback();
         Log.w(TAG, "PCM pipeline error promptIndex=" + promptIndex + " running=" + (pipeline != null && pipeline.isRunning()), cause);
         markRecognitionError(message, 0);
         releasePipeline();
@@ -269,6 +289,20 @@ public class PracticeActivity extends AppCompatActivity {
         if (pipeline != null) { pipeline.release(); pipeline = null; }
         speakButton.setEnabled(modelReady);
         stopButton.setEnabled(false);
+    }
+
+    private void renderLiveFeedback() {
+        if (liveInputIndicator == null || liveTranscription == null) return;
+        LiveRecordingFeedback.Snapshot snapshot = liveFeedback.snapshot();
+        liveInputIndicator.setText("Microphone: "
+                + (snapshot.microphoneReceiving ? "receiving audio" : "not receiving audio")
+                + "\nVoice activity: "
+                + (snapshot.voiceActivityDetected ? "detected" : "not detected")
+                + "\nRecognition: " + snapshot.recognitionState.name().toLowerCase(java.util.Locale.US));
+        liveTranscription.setText(snapshot.interimTranscript.isEmpty()
+                ? snapshot.recognitionDetail + "\n\nVoice activity and transcription are separate observations."
+                : "Interim transcription:\n" + snapshot.interimTranscript
+                        + "\n\nThis is changing recognition output, not a pronunciation score.");
     }
 
     private void setState(String message) { if (state != null) state.setText(message); }

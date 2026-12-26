@@ -77,6 +77,39 @@
             android:textColor="@color/ink"
             android:textSize="16sp" />
 
+        <TextView
+            android:id="@+id/exercise_live_input_indicator"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_background"
+            android:padding="12dp"
+            android:text="Microphone: not recording\nVoice activity: not detected\nRecognition: unavailable"
+            android:textColor="@color/ink"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/exercise_live_transcription"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_background"
+            android:padding="14dp"
+            android:text="Interim transcription will appear here when offline recognition is available."
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/exercise_final_transcription"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/card_background"
+            android:padding="14dp"
+            android:text="Final transcription: none yet"
+            android:textColor="@color/ink"
+            android:textSize="17sp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

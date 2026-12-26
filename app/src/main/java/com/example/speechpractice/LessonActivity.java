@@ -49,6 +49,9 @@ public class LessonActivity extends AppCompatActivity {
     private TextView promptView;
     private TextView instructionView;
     private TextView statusView;
+    private TextView liveInputIndicatorView;
+    private TextView liveTranscriptionView;
+    private TextView finalTranscriptionView;
     private TextView measurementView;
     private ProgressBar progressBar;
     private EditText personalNameView;
@@ -104,6 +107,7 @@ public class LessonActivity extends AppCompatActivity {
     private final List<MeasurementRecord> attemptMeasurements = new ArrayList<>();
     private final CameraMeasurementBuffer latestCameraMeasurements = new CameraMeasurementBuffer();
     private boolean cameraActive;
+    private final LiveRecordingFeedback liveFeedback = new LiveRecordingFeedback();
     private boolean cameraAttempted;
     private Integer preferredExternalMicId;
     private boolean externalMicRequired;
@@ -155,6 +159,9 @@ public class LessonActivity extends AppCompatActivity {
         promptView = findViewById(R.id.lesson_prompt);
         instructionView = findViewById(R.id.lesson_instructions);
         statusView = findViewById(R.id.lesson_status);
+        liveInputIndicatorView = findViewById(R.id.lesson_live_input_indicator);
+        liveTranscriptionView = findViewById(R.id.lesson_live_transcription);
+        finalTranscriptionView = findViewById(R.id.lesson_final_transcription);
         measurementView = findViewById(R.id.lesson_measurement_summary);
         progressBar = findViewById(R.id.lesson_progress_bar);
         personalNameView = findViewById(R.id.lesson_personal_name);
@@ -289,6 +296,8 @@ public class LessonActivity extends AppCompatActivity {
         statusView.setText(lesson.recordingRequired
                 ? "When you are ready, record this turn. You can replay it, retry, or skip."
                 : "When you are ready, begin this turn. You can pause or skip at any time.");
+        liveFeedback.start(false);
+        renderLiveFeedback();
         measurementView.setVisibility(View.GONE);
         exampleButton.setVisibility(isSpeakableExample() && ttsReady ? View.VISIBLE : View.GONE);
         recordButton.setVisibility(lesson.recordingRequired ? View.VISIBLE : View.GONE);
@@ -312,6 +321,20 @@ public class LessonActivity extends AppCompatActivity {
         ImageView illustration = findViewById(R.id.lesson_illustration);
         illustration.setImageResource(VisualContent.lessonIllustration(lesson));
         illustration.setContentDescription(VisualContent.lessonIllustrationDescription(lesson));
+    }
+
+    private void renderLiveFeedback() {
+        if (liveInputIndicatorView == null || liveTranscriptionView == null || finalTranscriptionView == null) return;
+        LiveRecordingFeedback.Snapshot snapshot = liveFeedback.snapshot();
+        liveInputIndicatorView.setText("Microphone: "
+                + (snapshot.microphoneReceiving ? "receiving audio" : "not receiving audio")
+                + "\nVoice activity: "
+                + (snapshot.voiceActivityDetected ? "detected" : "not detected")
+                + "\nRecognition: " + snapshot.recognitionState.name().toLowerCase(java.util.Locale.US));
+        liveTranscriptionView.setText(snapshot.interimTranscript.isEmpty()
+                ? snapshot.recognitionDetail + "\n\nA sustained vowel may show voice activity without words."
+                : "Interim transcription:\n" + snapshot.interimTranscript
+                        + "\n\nThis is not a pronunciation score.");
     }
 
     private void beginCurrentStep() {
@@ -345,6 +368,8 @@ public class LessonActivity extends AppCompatActivity {
         releasePipeline();
         pipeline = new PcmPracticePipeline(this);
         pipeline.setListener(recordingListener);
+        liveFeedback.start(false);
+        renderLiveFeedback();
         preferredExternalMicId = externalDeviceId;
         externalMicRequired = requireExternal;
         recordingStartedElapsedMs = SystemClock.elapsedRealtime();
@@ -580,9 +605,21 @@ public class LessonActivity extends AppCompatActivity {
             }
         }
 
-        @Override public void onInputLevel(double dbfs, boolean speechLikely) { }
-        @Override public void onPartialTranscript(String transcript) { }
-        @Override public void onFinalTranscript(String transcript) { }
+        @Override public void onInputLevel(double dbfs, boolean speechLikely) {
+            liveFeedback.onInputLevel(true, speechLikely);
+            renderLiveFeedback();
+        }
+        @Override public void onPartialTranscript(String transcript) {
+            liveFeedback.onPartial(transcript);
+            renderLiveFeedback();
+        }
+        @Override public void onFinalTranscript(String transcript) {
+            liveFeedback.onFinal(transcript);
+            renderLiveFeedback();
+            finalTranscriptionView.setText(transcript == null || transcript.trim().isEmpty()
+                    ? "Final transcription: no confident words returned."
+                    : "Final transcription:\n" + transcript.trim());
+        }
 
         @Override
         public void onAudioCaptured(short[] samples, int capturedSampleRateHz) {
@@ -594,6 +631,12 @@ public class LessonActivity extends AppCompatActivity {
         @Override
         public void onStopped(AudioMeasurementResult result) {
             recording = false;
+            LiveRecordingFeedback.RecognitionState recognitionState = liveFeedback.snapshot().recognitionState;
+            if (recognitionState == LiveRecordingFeedback.RecognitionState.WAITING
+                    || recognitionState == LiveRecordingFeedback.RecognitionState.INTERIM) {
+                liveFeedback.onCompletedWithoutTranscript();
+                renderLiveFeedback();
+            }
             stopButton.setVisibility(View.GONE);
             stopButton.setEnabled(true);
             recordButton.setVisibility(View.VISIBLE);
@@ -622,6 +665,8 @@ public class LessonActivity extends AppCompatActivity {
 
         @Override
         public void onError(String message, Throwable cause) {
+            liveFeedback.onRecognitionFailure(message);
+            renderLiveFeedback();
             if (externalMicRequired) {
                 audioRouteStatus = "ROUTE_LOST";
                 audioRouteDetail = "External microphone capture failed or its verified route was lost: " + message;

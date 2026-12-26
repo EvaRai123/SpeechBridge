@@ -30,6 +30,9 @@ public class PracticeExerciseActivity extends AppCompatActivity {
     private TextView descriptionView;
     private TextView instructionsView;
     private TextView statusView;
+    private TextView liveInputIndicatorView;
+    private TextView liveTranscriptionView;
+    private TextView finalTranscriptionView;
     private TextView measurementStatusView;
     private TextView resultsView;
     private TextView measurementDetailsView;
@@ -50,6 +53,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
     private boolean recording;
     private long recordingStartedAt;
     private long recordedDurationMs;
+    private final LiveRecordingFeedback liveFeedback = new LiveRecordingFeedback();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,6 +69,9 @@ public class PracticeExerciseActivity extends AppCompatActivity {
         descriptionView = findViewById(R.id.exercise_description);
         instructionsView = findViewById(R.id.exercise_instructions);
         statusView = findViewById(R.id.exercise_status);
+        liveInputIndicatorView = findViewById(R.id.exercise_live_input_indicator);
+        liveTranscriptionView = findViewById(R.id.exercise_live_transcription);
+        finalTranscriptionView = findViewById(R.id.exercise_final_transcription);
         measurementStatusView = findViewById(R.id.sensor_status);
         resultsView = findViewById(R.id.exercise_results);
         measurementDetailsView = findViewById(R.id.exercise_measurement_details);
@@ -121,6 +128,8 @@ public class PracticeExerciseActivity extends AppCompatActivity {
         descriptionView.setText(description);
         instructionsView.setText(instructions);
         resultsView.setText("No completed measurement is available yet. Start a recording to capture microphone data for this exercise.");
+        liveFeedback.start(false);
+        renderLiveFeedback();
         measurementDetailsButton.setVisibility(android.view.View.GONE);
         measurementDetailsView.setVisibility(android.view.View.GONE);
         setStatus("Ready to begin this exercise.");
@@ -138,6 +147,8 @@ public class PracticeExerciseActivity extends AppCompatActivity {
 
         try {
             latestMeasurement = null;
+            liveFeedback.start(false);
+            renderLiveFeedback();
             recordedDurationMs = 0L;
             resetMeasurementDisplay();
             pipeline = new PcmPracticePipeline(this);
@@ -184,6 +195,8 @@ public class PracticeExerciseActivity extends AppCompatActivity {
 
         @Override
         public void onStarted() {
+            liveFeedback.start(false);
+            renderLiveFeedback();
             startButton.setEnabled(false);
             stopButton.setEnabled(true);
         }
@@ -191,6 +204,8 @@ public class PracticeExerciseActivity extends AppCompatActivity {
         @Override
         public void onInputLevel(double dbfs, boolean speechLikely) {
             if (recording) {
+                liveFeedback.onInputLevel(true, speechLikely);
+                renderLiveFeedback();
                 String activityText = speechLikely ? "speech activity likely" : "quiet or calibrating";
                 statusView.setText("Input level: " + formatDouble(dbfs) + " dBFS — " + activityText);
             }
@@ -198,15 +213,28 @@ public class PracticeExerciseActivity extends AppCompatActivity {
 
         @Override
         public void onPartialTranscript(String transcript) {
+            liveFeedback.onPartial(transcript);
+            renderLiveFeedback();
         }
 
         @Override
         public void onFinalTranscript(String transcript) {
+            liveFeedback.onFinal(transcript);
+            renderLiveFeedback();
+            finalTranscriptionView.setText(transcript == null || transcript.trim().isEmpty()
+                    ? "Final transcription: no confident words returned."
+                    : "Final transcription:\n" + transcript.trim());
         }
 
         @Override
         public void onStopped(AudioMeasurementResult measurements) {
             recording = false;
+            LiveRecordingFeedback.RecognitionState recognitionState = liveFeedback.snapshot().recognitionState;
+            if (recognitionState == LiveRecordingFeedback.RecognitionState.WAITING
+                    || recognitionState == LiveRecordingFeedback.RecognitionState.INTERIM) {
+                liveFeedback.onCompletedWithoutTranscript();
+                renderLiveFeedback();
+            }
             latestMeasurement = measurements;
             recordedDurationMs = recordingStartedAt > 0L
                     ? Math.max(0L, SystemClock.elapsedRealtime() - recordingStartedAt) : 0L;
@@ -225,6 +253,8 @@ public class PracticeExerciseActivity extends AppCompatActivity {
         @Override
         public void onError(String message, Throwable cause) {
             recording = false;
+            liveFeedback.onRecognitionFailure(message);
+            renderLiveFeedback();
             latestMeasurement = null;
             stopButton.setEnabled(false);
             finishButton.setEnabled(true);
@@ -468,6 +498,20 @@ public class PracticeExerciseActivity extends AppCompatActivity {
             sourceText.append("\nThis activity uses the phone microphone only.");
         }
         measurementStatusView.setText(sourceText.toString());
+    }
+
+    private void renderLiveFeedback() {
+        if (liveInputIndicatorView == null || liveTranscriptionView == null || finalTranscriptionView == null) return;
+        LiveRecordingFeedback.Snapshot snapshot = liveFeedback.snapshot();
+        liveInputIndicatorView.setText("Microphone: "
+                + (snapshot.microphoneReceiving ? "receiving audio" : "not receiving audio")
+                + "\nVoice activity: "
+                + (snapshot.voiceActivityDetected ? "detected" : "not detected")
+                + "\nRecognition: " + snapshot.recognitionState.name().toLowerCase(Locale.US));
+        liveTranscriptionView.setText(snapshot.interimTranscript.isEmpty()
+                ? snapshot.recognitionDetail + "\n\nA sustained vowel may show voice activity without words."
+                : "Interim transcription:\n" + snapshot.interimTranscript
+                        + "\n\nThis is not a pronunciation score.");
     }
 
     private void setStatus(String message) {
