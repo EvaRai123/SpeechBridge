@@ -15,12 +15,12 @@ It is an engineering prototype. It is not a medical device and does not replace 
 Running in an Android emulator.
 
 <img src="docs/images/home.png" alt="Home screen" width="200"> <img src="docs/images/lessons.png" alt="Lessons screen" width="200"> <img src="docs/images/practice.png" alt="Practice screen" width="200">
-<img src="docs/images/result.png" alt="Recording result" width="200"> <img src="docs/images/progress.png" alt="Progress screen" width="200">
+<img src="docs/images/result.png" alt="Recording result" width="200"> <img src="docs/images/progress.png" alt="Progress screen" width="200"> <img src="docs/images/baseline.png" alt="Personal baseline comparison" width="200">
 
 [Watch the 40-second demo](docs/demo.mp4) (emulator, no sound)
 
 ## Partly built or planned
-- Personal baselines: the code exists, but normal practice attempts do not yet save all the settings it needs
+- Personal baselines: normal practice compares microphone level (RMS dBFS) with earlier good takes of the same task and the same observed settings; it needs 3 earlier takes and is not a clinical measure
 - Bluetooth and sensor signal processing: software only, not tested with real hardware
 - ESP32-S3 wearable with accelerometer and surface EMG: planned, not built
 
@@ -35,7 +35,7 @@ cd SpeechBridge
 
 On Windows, use `.\gradlew.bat`.
 
-Latest local run: 100 unit tests passed, the debug build succeeded, and Lint reported 0 errors and 546 warnings.
+Latest local run: 105 unit tests passed with 0 failures or errors. The debug build succeeded, and Lint reported 0 errors and 546 warnings.
 
 ## Limitations
 - Pitch has been tested with generated tones, not yet validated against real voices
