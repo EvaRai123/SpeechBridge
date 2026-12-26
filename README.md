@@ -6,7 +6,7 @@ It is an engineering prototype. It is not a medical device and does not replace 
 
 ## What is in the app
 - Structured speech-practice lessons and progress tracking
-- Microphone recording with offline transcription (Vosk)
+- Microphone recording (offline transcription with Vosk is in the code, but was unavailable in the demo)
 - Audio measurements: level, noise estimate, voiced time and pitch
 - Camera-based mouth and face geometry (visible estimates only; needs more device testing)
 - A research workspace with data export
@@ -15,6 +15,9 @@ It is an engineering prototype. It is not a medical device and does not replace 
 Running in an Android emulator.
 
 <img src="docs/images/home.png" alt="Home screen" width="200"> <img src="docs/images/lessons.png" alt="Lessons screen" width="200"> <img src="docs/images/practice.png" alt="Practice screen" width="200">
+<img src="docs/images/result.png" alt="Recording result" width="200"> <img src="docs/images/progress.png" alt="Progress screen" width="200">
+
+[Watch the 40-second demo](docs/demo.mp4) (emulator, no sound)
 
 ## Partly built or planned
 - Personal baselines: the code exists, but normal practice attempts do not yet save all the settings it needs
