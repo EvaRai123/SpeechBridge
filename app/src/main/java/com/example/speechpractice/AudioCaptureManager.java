@@ -57,6 +57,7 @@ public final class AudioCaptureManager {
         volatile boolean externalRouteVerified;
         volatile String selectedInputName;
         volatile String actualInputName;
+        volatile String actualInputType;
         final ResourceHandoff<AudioRecord> recorder = new ResourceHandoff<>();
         final ResourceHandoff<ExecutorService> worker = new ResourceHandoff<>();
         final ResourceHandoff<android.media.AudioRouting.OnRoutingChangedListener> routingListener =
@@ -71,6 +72,7 @@ public final class AudioCaptureManager {
             this.selectedInputName = externalRouteRequired
                     ? "Selected external input" : "Android default input";
             this.actualInputName = "Route pending";
+            this.actualInputType = "UNKNOWN";
         }
     }
 
@@ -120,16 +122,18 @@ public final class AudioCaptureManager {
         public final int bufferSizeBytes;
         public final String selectedInputName;
         public final String actualInputName;
+        public final String actualInputType;
         public final boolean externalRouteRequired;
         public final boolean externalRouteVerified;
 
         AudioConfiguration(int sampleRateHz, int bufferSizeBytes, String selectedInputName,
-                           String actualInputName, boolean externalRouteRequired,
+                           String actualInputName, String actualInputType, boolean externalRouteRequired,
                            boolean externalRouteVerified) {
             this.sampleRateHz = sampleRateHz;
             this.bufferSizeBytes = bufferSizeBytes;
             this.selectedInputName = selectedInputName;
             this.actualInputName = actualInputName;
+            this.actualInputType = actualInputType;
             this.externalRouteRequired = externalRouteRequired;
             this.externalRouteVerified = externalRouteVerified;
         }
@@ -266,7 +270,7 @@ public final class AudioCaptureManager {
         int minBytes = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
         if (minBytes <= 0) throw new IllegalArgumentException("Requested sample rate is unsupported.");
         return new AudioConfiguration(sampleRate, Math.max(minBytes, sampleRate / 5 * 2),
-                "Android default input", "Route pending", false, false);
+                "Android default input", "Route pending", "UNKNOWN", false, false);
     }
 
     private void captureLoop(CaptureSession session, AudioConfiguration configuration) {
@@ -290,6 +294,7 @@ public final class AudioCaptureManager {
             session.externalRouteVerified = routeVerified;
             AudioConfiguration actualConfiguration = new AudioConfiguration(configuration.sampleRateHz,
                     configuration.bufferSizeBytes, session.selectedInputName, session.actualInputName,
+                    session.actualInputType,
                     session.externalRouteRequired, routeVerified);
             postStarted(session, actualConfiguration);
             if (session.externalRouteRequired && !routeVerified) {
@@ -369,6 +374,7 @@ public final class AudioCaptureManager {
 
     private void updateRouteState(CaptureSession session, AudioDeviceInfo routed) {
         session.actualInputName = routed == null ? "Route unavailable" : String.valueOf(routed.getProductName());
+        session.actualInputType = routed == null ? "UNKNOWN" : String.valueOf(routed.getType());
     }
 
     private void registerRouteListener(CaptureSession session, AudioRecord localRecorder) {

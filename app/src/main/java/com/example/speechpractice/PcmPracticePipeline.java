@@ -25,6 +25,7 @@ public final class PcmPracticePipeline {
         void onPartialTranscript(String transcript);
         void onFinalTranscript(String transcript);
         default void onInputRoute(String selectedInput, String actualRoute, boolean verified) { }
+        default void onInputConfiguration(AudioCaptureManager.AudioConfiguration configuration) { }
         default void onAudioCaptured(short[] samples, int sampleRateHz) { }
         void onStopped(AudioMeasurementResult measurements);
         void onError(String message, Throwable cause);
@@ -204,6 +205,9 @@ public final class PcmPracticePipeline {
     private void handleStarted(CaptureContext context, long sessionId,
                                AudioCaptureManager.AudioConfiguration configuration) {
         if (!isCurrent(context) || !context.bind(sessionId)) return;
+        postIfCurrent(context, () -> {
+            if (listener != null) listener.onInputConfiguration(configuration);
+        });
         postIfCurrent(context, () -> {
             if (listener != null) listener.onInputRoute(configuration.selectedInputName,
                     configuration.actualInputName, configuration.externalRouteVerified);

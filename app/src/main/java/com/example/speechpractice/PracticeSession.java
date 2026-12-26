@@ -17,10 +17,20 @@ public class PracticeSession implements Serializable {
     public final SensorMeasurement emgMeasurement;
     public final List<String> notes;
     public final List<PracticeMeasurementState> measurementStates;
+    public final PracticeAudioConfiguration audioConfiguration;
 
     public PracticeSession(String sessionId, long startedAtMs, long finishedAtMs, PracticeExerciseType exerciseType,
                           MicrophoneMeasurement microphoneMeasurement, SensorMeasurement accelerometerMeasurement,
                           SensorMeasurement emgMeasurement, List<String> notes, List<PracticeMeasurementState> measurementStates) {
+        this(sessionId, startedAtMs, finishedAtMs, exerciseType, microphoneMeasurement,
+                accelerometerMeasurement, emgMeasurement, notes, measurementStates, null);
+    }
+
+    public PracticeSession(String sessionId, long startedAtMs, long finishedAtMs, PracticeExerciseType exerciseType,
+                          MicrophoneMeasurement microphoneMeasurement, SensorMeasurement accelerometerMeasurement,
+                          SensorMeasurement emgMeasurement, List<String> notes,
+                          List<PracticeMeasurementState> measurementStates,
+                          PracticeAudioConfiguration audioConfiguration) {
         this.sessionId = sessionId;
         this.startedAtMs = startedAtMs;
         this.finishedAtMs = finishedAtMs;
@@ -30,5 +40,6 @@ public class PracticeSession implements Serializable {
         this.emgMeasurement = emgMeasurement;
         this.notes = notes == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(notes));
         this.measurementStates = measurementStates == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(measurementStates));
+        this.audioConfiguration = audioConfiguration;
     }
 }

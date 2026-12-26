@@ -50,6 +50,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
 
     private PcmPracticePipeline pipeline;
     private AudioMeasurementResult latestMeasurement;
+    private PracticeAudioConfiguration observedAudioConfiguration;
     private boolean recording;
     private long recordingStartedAt;
     private long recordedDurationMs;
@@ -147,6 +148,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
 
         try {
             latestMeasurement = null;
+            observedAudioConfiguration = null;
             liveFeedback.start(false);
             renderLiveFeedback();
             recordedDurationMs = 0L;
@@ -199,6 +201,11 @@ public class PracticeExerciseActivity extends AppCompatActivity {
             renderLiveFeedback();
             startButton.setEnabled(false);
             stopButton.setEnabled(true);
+        }
+
+        @Override
+        public void onInputConfiguration(AudioCaptureManager.AudioConfiguration configuration) {
+            observedAudioConfiguration = PracticeAudioConfiguration.from(configuration);
         }
 
         @Override
@@ -266,6 +273,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
 
     private void finishSession() {
         PracticeSession session = buildSession();
+        String baselineComparison = PracticeBaselineStore.describeComparison(this, session);
         if (session != null) {
             PracticeBaselineStore.save(this, session);
         }
@@ -279,7 +287,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
                 Log.e(TAG, "Research session could not be saved.", exception);
             }
         }
-        resultsView.setText(buildSummaryText(session));
+        resultsView.setText(buildSummaryText(session, baselineComparison));
         if (latestMeasurement != null && !"INVALID".equals(latestMeasurement.quality)) {
             measurementDetailsView.setText(buildMeasurementDetails(latestMeasurement, recordedDurationMs));
             measurementDetailsButton.setVisibility(android.view.View.VISIBLE);
@@ -294,7 +302,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
     private PracticeSession buildSession() {
         if (latestMeasurement == null) {
             return new PracticeSession("practice_" + System.currentTimeMillis(), recordingStartedAt, System.currentTimeMillis(),
-                    exerciseType, null, null, null, new ArrayList<>(), new ArrayList<>());
+                    exerciseType, null, null, null, new ArrayList<>(), new ArrayList<>(), observedAudioConfiguration);
         }
         MicrophoneMeasurement microphoneMeasurement = new MicrophoneMeasurement(
                 System.currentTimeMillis(),
@@ -336,7 +344,7 @@ public class PracticeExerciseActivity extends AppCompatActivity {
         notes.add("Estimated onset and phonation duration are derived from speech activity thresholds and may be affected by noise, distance, and recording quality.");
 
         return new PracticeSession("practice_" + System.currentTimeMillis(), recordingStartedAt, System.currentTimeMillis(),
-                exerciseType, microphoneMeasurement, null, null, notes, states);
+                exerciseType, microphoneMeasurement, null, null, notes, states, observedAudioConfiguration);
     }
 
     private ResearchSession buildResearchSession(PracticeSession session) {
@@ -403,21 +411,30 @@ public class PracticeExerciseActivity extends AppCompatActivity {
     }
 
     private String buildSummaryText(PracticeSession session) {
-        if (session == null || session.microphoneMeasurement == null) {
-            return "No reliable microphone measurement is available for this recording.";
-        }
+        return buildSummaryText(session, null);
+    }
 
-        MicrophoneMeasurement measurement = session.microphoneMeasurement;
-        StringBuilder text = new StringBuilder("Your recording is saved.\n");
-        text.append("Recording time: ").append(formatDurationMs(measurement.durationMs)).append("\n");
-        if (measurement.speechActiveDurationMs > 0) {
-            text.append("Voice-like sound detected: about ")
-                    .append(formatDurationMs(Math.round(measurement.speechActiveDurationMs))).append(" (estimate).\n");
+    private String buildSummaryText(PracticeSession session, String baselineComparison) {
+        StringBuilder text = new StringBuilder();
+        if (session == null || session.microphoneMeasurement == null) {
+            text.append("No reliable microphone measurement is available for this recording.");
         } else {
-            text.append("Voice-like sound detected: not available for this recording.\n");
+            MicrophoneMeasurement measurement = session.microphoneMeasurement;
+            text.append("Your recording is saved.\n");
+            text.append("Recording time: ").append(formatDurationMs(measurement.durationMs)).append("\n");
+            if (measurement.speechActiveDurationMs > 0) {
+                text.append("Voice-like sound detected: about ")
+                        .append(formatDurationMs(Math.round(measurement.speechActiveDurationMs))).append(" (estimate).\n");
+            } else {
+                text.append("Voice-like sound detected: not available for this recording.\n");
+            }
+            text.append(formatQuality(measurement.quality)).append("\n");
+            text.append("These are microphone estimates, not a score or a measure of how well you spoke.");
         }
-        text.append(formatQuality(measurement.quality)).append("\n");
-        text.append("These are microphone estimates, not a score or a measure of how well you spoke.");
+        if (baselineComparison == null || baselineComparison.trim().isEmpty()) {
+            baselineComparison = PracticeBaselineSummary.notEnoughData(0);
+        }
+        text.append("\n\n").append(baselineComparison);
         return text.toString();
     }
 

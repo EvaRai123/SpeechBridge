@@ -7,10 +7,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class PracticeBaselineStore {
     private static final String PREFS = "speechbridge_practice_baselines";
+    private static final String BASELINE_PREFIX = "baseline_";
 
     private PracticeBaselineStore() {
     }
@@ -30,6 +33,7 @@ public final class PracticeBaselineStore {
             }
             history.put(toJson(session));
             prefs.edit().putString(key, history.toString()).apply();
+            rebuildBaselines(context, session.exerciseType);
         } catch (Exception ignored) {
             prefs.edit().putString(key, "[]").apply();
         }
@@ -60,8 +64,10 @@ public final class PracticeBaselineStore {
                 MicrophoneMeasurement measurement = new MicrophoneMeasurement(recordedAtMs, durationMs,
                         rmsDbfs, peakDbfs, noiseFloorDbfs, snrDb, speechActiveDurationMs,
                         estimatedF0Hz, quality, qualityFlags, available);
+                PracticeAudioConfiguration configuration = PracticeAudioConfiguration.fromJson(
+                        item.optJSONObject("audioConfiguration"));
                 sessions.add(new PracticeSession(item.optString("sessionId", "baseline-" + i), startedAtMs, finishedAtMs,
-                        exerciseType, measurement, null, null, new ArrayList<>(), new ArrayList<>()));
+                        exerciseType, measurement, null, null, new ArrayList<>(), new ArrayList<>(), configuration));
             }
         } catch (Exception ignored) {
             return new ArrayList<>();
@@ -86,7 +92,67 @@ public final class PracticeBaselineStore {
         }
         item.put("quality", session.microphoneMeasurement != null ? session.microphoneMeasurement.quality : "");
         item.put("qualityFlags", session.microphoneMeasurement != null ? session.microphoneMeasurement.qualityFlags : "");
+        if (session.audioConfiguration != null) {
+            item.put("audioConfiguration", session.audioConfiguration.toJson());
+        }
         return item;
+    }
+
+    public static String describeComparison(Context context, PracticeSession current) {
+        if (current == null || current.microphoneMeasurement == null) {
+            return PracticeBaselineSummary.notEnoughData(0);
+        }
+        if (!"USABLE".equals(current.microphoneMeasurement.quality)) {
+            return PracticeBaselineSummary.notEnoughData(0);
+        }
+        if (current.audioConfiguration == null) {
+            return PracticeBaselineSummary.notEnoughData(0);
+        }
+        PracticeBaselineSummary baseline = loadBaseline(context, current.exerciseType, current.audioConfiguration);
+        if (baseline != null) return baseline.describe(current.microphoneMeasurement);
+        int count = PracticeBaselineSummary.countEligibleSessions(current.exerciseType,
+                current.audioConfiguration, load(context, current.exerciseType));
+        return PracticeBaselineSummary.notEnoughData(count);
+    }
+
+    private static PracticeBaselineSummary loadBaseline(Context context, PracticeExerciseType exerciseType,
+                                                        PracticeAudioConfiguration configuration) {
+        if (exerciseType == null || configuration == null) return null;
+        try {
+            JSONArray array = new JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(BASELINE_PREFIX + exerciseType.name(), "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                PracticeBaselineSummary summary = PracticeBaselineSummary.fromJson(array.getJSONObject(i));
+                if (summary != null && configuration.equals(summary.configuration)) return summary;
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
+    }
+
+    private static void rebuildBaselines(Context context, PracticeExerciseType exerciseType) {
+        List<PracticeSession> sessions = load(context, exerciseType);
+        Map<String, PracticeAudioConfiguration> configurations = new HashMap<>();
+        for (PracticeSession session : sessions) {
+            if (session.audioConfiguration != null) {
+                configurations.put(session.audioConfiguration.stableId(), session.audioConfiguration);
+            }
+        }
+        JSONArray summaries = new JSONArray();
+        for (PracticeAudioConfiguration configuration : configurations.values()) {
+            java.util.Optional<PracticeBaselineSummary> summary = PracticeBaselineSummary.fromSessions(
+                    exerciseType, configuration, sessions, System.currentTimeMillis());
+            if (summary.isPresent()) {
+                try {
+                    summaries.put(summary.get().toJson());
+                } catch (Exception ignored) {
+                    // Keep other valid configuration summaries available.
+                }
+            }
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(BASELINE_PREFIX + exerciseType.name(), summaries.toString()).apply();
     }
 
     private static void putFinite(JSONObject item, String key, double value) throws Exception {
