@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanFilter;
@@ -252,7 +253,19 @@ public final class WearableBleManager {
                         servicesDiscovered = false;
                         setState(WearableConnectionState.CONNECTED,
                                 "BLE link established; sensor channels remain unavailable until device status is validated.");
+                        if (!hasRequiredPermissions()) {
+                            setState(WearableConnectionState.PERMISSION_DENIED,
+                                    "Nearby-device permission was revoked before BLE setup completed.");
+                            return;
+                        }
                         try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                                    && appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                                    != PackageManager.PERMISSION_GRANTED) {
+                                setState(WearableConnectionState.PERMISSION_DENIED,
+                                        "Nearby-device permission was revoked before MTU negotiation.");
+                                return;
+                            }
                             if (!callbackGatt.requestMtu(REQUESTED_MTU)) discoverServices(callbackGatt);
                         } catch (RuntimeException exception) {
                             discoverServices(callbackGatt);
@@ -363,6 +376,11 @@ public final class WearableBleManager {
                 return;
             }
             try {
+                if (!hasRequiredPermissions()) {
+                    setState(WearableConnectionState.PERMISSION_DENIED,
+                            "Nearby-device permission was revoked before subscribing.");
+                    return;
+                }
                 if (!callbackGatt.setCharacteristicNotification(dataCharacteristic, true)) {
                     protocolFailure("Android could not subscribe to wearable data notifications.");
                     return;
@@ -375,7 +393,7 @@ public final class WearableBleManager {
                                 : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     started = callbackGatt.writeDescriptor(descriptor, subscriptionValue)
-                            == BluetoothGatt.GATT_SUCCESS;
+                            == BluetoothStatusCodes.SUCCESS;
                 } else {
                     descriptor.setValue(subscriptionValue);
                     started = callbackGatt.writeDescriptor(descriptor);
@@ -509,10 +527,16 @@ public final class WearableBleManager {
             pendingSyncRequests.remove(oldest);
         }
         try {
+            if (!hasRequiredPermissions()) {
+                pendingSyncRequests.remove(sent);
+                setState(WearableConnectionState.PERMISSION_DENIED,
+                        "Nearby-device permission was revoked; clock synchronization stopped.");
+                return;
+            }
             boolean started;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 started = gatt.writeCharacteristic(controlCharacteristic, request,
-                        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS;
+                        BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS;
             } else {
                 controlCharacteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
                 controlCharacteristic.setValue(request);
@@ -573,7 +597,11 @@ public final class WearableBleManager {
             controlCharacteristic = null;
             dataCharacteristic = null;
         }
-        target.close();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || appContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                == PackageManager.PERMISSION_GRANTED) {
+            target.close();
+        }
     }
 
     private synchronized void clearSession() {

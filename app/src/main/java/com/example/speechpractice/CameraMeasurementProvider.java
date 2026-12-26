@@ -68,6 +68,7 @@ public final class CameraMeasurementProvider implements MeasurementProvider {
         return running ? MeasurementStatus.AVAILABLE : MeasurementStatus.UNAVAILABLE;
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     @Override
     public void start(Set<MeasurementType> types, Listener listener) {
         if (running || detector != null || analyzerExecutor != null) stop();
@@ -125,6 +126,7 @@ public final class CameraMeasurementProvider implements MeasurementProvider {
         }
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void bindUseCases(long generation) {
         if (!sessionGate.isActive(generation) || cameraProvider == null || detector == null) return;
         try {
@@ -143,6 +145,7 @@ public final class CameraMeasurementProvider implements MeasurementProvider {
         }
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void analyzeFrame(ImageProxy proxy, long generation) {
         if (!sessionGate.isActive(generation) || !processing.compareAndSet(false, true)) {
             proxy.close();

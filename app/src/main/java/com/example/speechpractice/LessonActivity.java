@@ -36,6 +36,7 @@ import java.util.Set;
 
 import android.app.AlertDialog;
 
+@androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
 public class LessonActivity extends AppCompatActivity {
     public static final String EXTRA_LESSON_ID = "extra_lesson_id";
     private static final String TAG = "SpeechBridgeLesson";
@@ -446,6 +447,7 @@ public class LessonActivity extends AppCompatActivity {
         }
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.camera.core.ExperimentalGetImage.class)
     private void startCameraMeasurements() {
         if (lesson == null || cameraActive) return;
         cameraAttempted = true;

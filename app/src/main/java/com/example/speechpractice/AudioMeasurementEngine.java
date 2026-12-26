@@ -8,6 +8,8 @@ import java.util.List;
 public final class AudioMeasurementEngine {
     private static final double MIN_F0_HZ = 70.0;
     private static final double MAX_F0_HZ = 400.0;
+    private static final int PITCH_FRAME_MS = 40;
+    private static final double ANALYSIS_HOP_MS = 10.0;
     private static final double EPSILON = 1.0e-12;
 
     public AudioMeasurementResult analyze(short[] samples, int sampleRateHz, short[] quietCalibration) {
@@ -33,7 +35,7 @@ public final class AudioMeasurementEngine {
                 ? "LIMITED" : "USABLE";
         return new AudioMeasurementResult(System.currentTimeMillis(), sampleRateHz, rmsDbfs, peakDbfs,
                 noiseDbfs, snr, clipping, detection.speechDurationMs,
-                pitch.validCount * (sampleRateHz / 100.0), detection.pauseCount,
+                pitch.validCount * ANALYSIS_HOP_MS, detection.pauseCount,
                 detection.pauseDurationMs, pitch.median, pitch.min, pitch.max, pitch.variability,
                 pitch.confidence, quality, flags, detection.intervals);
     }
@@ -90,7 +92,9 @@ public final class AudioMeasurementEngine {
     }
 
     private PitchSummary estimatePitch(short[] samples, int sampleRateHz, boolean[] speechFrames) {
-        int frame = Math.max(1, sampleRateHz / 50);
+        // 40 ms gives the autocorrelation several periods even near 70 Hz,
+        // reducing the subharmonic choices seen with a 20 ms pitch frame.
+        int frame = Math.max(1, sampleRateHz * PITCH_FRAME_MS / 1000);
         int hop = Math.max(1, sampleRateHz / 100);
         List<Double> values = new ArrayList<>();
         double confidenceSum = 0;
@@ -119,8 +123,8 @@ public final class AudioMeasurementEngine {
     private PitchEstimate estimateFramePitch(short[] samples, int start, int length, int sampleRateHz) {
         int minLag = (int) (sampleRateHz / MAX_F0_HZ);
         int maxLag = Math.min(length - 2, (int) (sampleRateHz / MIN_F0_HZ));
+        double[] correlations = new double[maxLag - minLag + 1];
         double best = 0;
-        int bestLag = 0;
         for (int lag = minLag; lag <= maxLag; lag++) {
             double correlation = 0;
             double left = 0;
@@ -133,7 +137,28 @@ public final class AudioMeasurementEngine {
                 right += b * b;
             }
             double normalized = correlation / Math.sqrt(left * right + EPSILON);
-            if (normalized > best) { best = normalized; bestLag = lag; }
+            correlations[lag - minLag] = normalized;
+            if (normalized > best) best = normalized;
+        }
+        int bestLag = 0;
+        double nearBest = best * 0.98;
+        if (correlations.length > 1 && correlations[0] >= nearBest
+                && correlations[0] >= correlations[1]) {
+            bestLag = minLag;
+        }
+        for (int index = 1; bestLag == 0 && index < correlations.length - 1; index++) {
+            double correlation = correlations[index];
+            if (correlation >= nearBest
+                    && correlation >= correlations[index - 1]
+                    && correlation >= correlations[index + 1]) {
+                bestLag = minLag + index;
+                break;
+            }
+        }
+        if (bestLag == 0) {
+            for (int index = 0; index < correlations.length; index++) {
+                if (correlations[index] == best) { bestLag = minLag + index; break; }
+            }
         }
         return new PitchEstimate(bestLag == 0 ? 0 : sampleRateHz / (double) bestLag, best);
     }

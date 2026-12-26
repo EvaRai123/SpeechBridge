@@ -58,6 +58,38 @@ public class AudioMeasurementEngineTest {
         assertTrue(result.pitchConfidence > 0.30);
     }
 
+    @Test
+    public void oneSecondToneHasAboutOneSecondOfVoicedDuration() {
+        AudioMeasurementResult result = engine.analyze(
+                sine(220, 8000, SAMPLE_RATE), SAMPLE_RATE, constantNoise(SAMPLE_RATE / 4, 20));
+        assertEquals(1000.0, result.voicedDurationMs, 30.0);
+    }
+
+    @Test
+    public void toneAt220HzIsNotMeasuredAsAThirdOfItsFrequency() {
+        AudioMeasurementResult result = engine.analyze(
+                sine(220, 8000, SAMPLE_RATE), SAMPLE_RATE, constantNoise(SAMPLE_RATE / 4, 20));
+        assertEquals(220.0, result.medianF0Hz, 8.0);
+    }
+
+    @Test
+    public void toneAt300HzIsNotMeasuredAsAThirdOfItsFrequency() {
+        AudioMeasurementResult result = engine.analyze(
+                sine(300, 8000, SAMPLE_RATE), SAMPLE_RATE, constantNoise(SAMPLE_RATE / 4, 20));
+        assertEquals(300.0, result.medianF0Hz, 8.0);
+    }
+
+    @Test
+    public void pitchLimitsAndTypicalTonesRemainWithinIntegerLagTolerance() {
+        int[] frequencies = {70, 75, 150, 220, 300, 390, 400};
+        for (int frequency : frequencies) {
+            AudioMeasurementResult result = engine.analyze(
+                    sine(frequency, 8000, SAMPLE_RATE), SAMPLE_RATE,
+                    constantNoise(SAMPLE_RATE / 4, 20));
+            assertEquals("frequency=" + frequency, frequency, result.medianF0Hz, 8.0);
+        }
+    }
+
     private short[] sine(double frequency, int amplitude, int sampleRate) {
         short[] samples = new short[sampleRate];
         for (int i = 0; i < samples.length; i++) samples[i] = (short) (Math.sin(2 * Math.PI * frequency * i / sampleRate) * amplitude);
